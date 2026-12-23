@@ -45,6 +45,10 @@ export const apiEnv = {
   aiBaseUrl: process.env.OPENAI_BASE_URL || localEnv.OPENAI_BASE_URL || "https://api.openai.com/v1",
   aiModel: process.env.OPENAI_MODEL || localEnv.OPENAI_MODEL || "gpt-4o-mini",
   twitterApiKey: process.env.TWITTERAPI_KEY || localEnv.TWITTERAPI_KEY || "",
+  sorsaApiKey: (process.env.TWEETQUOTE_SORSA_KEY || localEnv.TWEETQUOTE_SORSA_KEY || "").trim(),
+  get hostedTwitterAvailable(): boolean {
+    return Boolean(this.sorsaApiKey || this.twitterApiKey);
+  },
   publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || localEnv.PUBLIC_API_BASE_URL || "",
   imageProxyAllowedHosts: (process.env.IMAGE_PROXY_ALLOWED_HOSTS || localEnv.IMAGE_PROXY_ALLOWED_HOSTS || "pbs.twimg.com")
     .split(",")
