@@ -233,7 +233,7 @@ app.post("/api/v1/session/anonymous", async (request) => {
   return {
     ...createAnonymousSession(session.device_id),
     quota,
-    defaultRenderProvider: apiEnv.aiApiKey ? "ai" : apiEnv.twitterApiKey ? "google" : "none",
+    defaultRenderProvider: apiEnv.aiApiKey ? "ai" : apiEnv.hostedTwitterAvailable ? "google" : "none",
   };
 });
 
@@ -246,7 +246,7 @@ app.post("/api/v1/quote/fetch", async (request, reply) => {
   const payload = quoteFetchRequestSchema.parse(request.body ?? {});
   const deviceId = payload.deviceId || `tq_${randomUUID().replace(/-/g, "")}`;
   const quota = await sessionStore.getQuotaSnapshot(deviceId);
-  const hostedRender = (!payload.apiKey && apiEnv.twitterApiKey) || (payload.translationProvider === "ai" && (!payload.aiApiKey && apiEnv.aiApiKey));
+  const hostedRender = (!payload.apiKey && apiEnv.hostedTwitterAvailable) || (payload.translationProvider === "ai" && (!payload.aiApiKey && apiEnv.aiApiKey));
   if (hostedRender && quota.requiresUpgrade) {
     reply.code(402);
     return { error: "Free trial exhausted", quota };
@@ -400,8 +400,8 @@ app.delete("/api/v1/admin/session/:deviceId/usage", async (request) => {
 });
 
 app.get("/api/twitter-config", async () => ({
-  configured: Boolean(apiEnv.twitterApiKey),
-  hosted_mode_available: Boolean(apiEnv.twitterApiKey),
+  configured: apiEnv.hostedTwitterAvailable,
+  hosted_mode_available: apiEnv.hostedTwitterAvailable,
   trial_limit: apiEnv.weeklyTrialLimit,
   daily_limit: apiEnv.dailyTrialLimit,
   weekly_limit: apiEnv.weeklyTrialLimit,
@@ -442,7 +442,7 @@ app.get("/api/session", async (request) => {
     support_contact_url: apiEnv.supportUrl,
     extension_install_url: "/extension/",
     web_editor_url: "/",
-    default_render_provider: apiEnv.aiApiKey ? "ai" : apiEnv.twitterApiKey ? "google" : "none",
+    default_render_provider: apiEnv.aiApiKey ? "ai" : apiEnv.hostedTwitterAvailable ? "google" : "none",
   };
 });
 
@@ -465,7 +465,7 @@ app.post("/api/quote-chain/render", async (request, reply) => {
 
   const deviceId = payload.deviceId || `tq_${randomUUID().replace(/-/g, "")}`;
   const quota = await sessionStore.getQuotaSnapshot(deviceId);
-  const hostedRender = (!payload.apiKey && apiEnv.twitterApiKey) || (payload.translationProvider === "ai" && (!payload.aiApiKey && apiEnv.aiApiKey));
+  const hostedRender = (!payload.apiKey && apiEnv.hostedTwitterAvailable) || (payload.translationProvider === "ai" && (!payload.aiApiKey && apiEnv.aiApiKey));
   if (hostedRender && quota.requiresUpgrade) {
     reply.code(402);
     return { error: "Free trial exhausted", session: { ...quota, requires_upgrade: true } };
@@ -620,7 +620,7 @@ const start = async () => {
       aiModel: apiEnv.aiModel,
       aiBaseUrlHost: (() => { try { return new URL(apiEnv.aiBaseUrl).hostname; } catch { return apiEnv.aiBaseUrl; } })(),
       hasAiKey: Boolean(apiEnv.aiApiKey),
-      hasTwitterKey: Boolean(apiEnv.twitterApiKey),
+      hasTwitterKey: apiEnv.hostedTwitterAvailable,
     });
   } catch (error) {
     logger.error("server", "Failed to start server", { error: String(error) });

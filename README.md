@@ -48,7 +48,7 @@ npm run dev:web
 
 | 功能 | 说明 |
 |------|------|
-| 🔗 **链接自动抓取** | 粘贴推文链接，自动抓取完整引用链（需 [TwitterAPI.io](https://twitterapi.io) API Key） |
+| 🔗 **链接自动抓取** | 粘贴推文链接，自动抓取完整引用链（可由服务端配置 X 数据源） |
 | ✏️ **手工录入** | 手动添加多层级推文，自由编辑 |
 | 🌐 **翻译** | Google 翻译 / AI 翻译（OpenAI 兼容 API） |
 | 🤖 **AI 智能注释** | 翻译时自动标注术语、俚语、文化背景等，悬停查看解释 |
@@ -71,9 +71,11 @@ OPENAI_MODEL=gpt-4o-mini
 
 也支持 Aiberm、Ollama 等 OpenAI 兼容服务，只需修改 `OPENAI_BASE_URL`。
 
-### TwitterAPI.io（可选）
+### X 引用链（可选）
 
-用于链接自动抓取。可在 `.env.local` 中配置 `TWITTERAPI_KEY` 作为默认，或在界面「高级设置」中填入 API Key。访问 [twitterapi.io](https://twitterapi.io) 获取 Key。
+在服务端环境变量或 `.env.local` 设置独立的 `TWEETQUOTE_SORSA_KEY`，重启 API 后即可用 Sorsa 读取引用链。请将界面的旧密钥栏留空。服务端优先使用 Sorsa，沿用托管额度。每条推文会发送一次推文 ID（每条链最多 10 条），识别到文章链接时会额外请求文章纯文本，可能产生费用。
+
+界面手动填写的密钥仍只用于 TwitterAPI.io，不会发给 Sorsa。未配置 Sorsa 时，服务端沿用原来的 `TWITTERAPI_KEY`。
 
 ## 项目结构
 

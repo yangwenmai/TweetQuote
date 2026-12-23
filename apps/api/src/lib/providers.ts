@@ -75,12 +75,52 @@ async function fetchJson(url: string, init?: RequestInit) {
   return data as Record<string, unknown>;
 }
 
-async function fetchTweetById(tweetId: string, apiKey: string) {
+// Only the server can opt in. A string supplied by the UI always belongs to TwitterAPI.io.
+type TwitterReader = string | { sorsaKey: string };
+
+async function readSorsa(route: "tweet-info" | "article", tweetId: string, key: string) {
+  const response = await fetch(`https://api.sorsa.io/v3/${route}`, {
+    method: "POST",
+    headers: { ApiKey: key, "Content-Type": "application/json" },
+    body: JSON.stringify({ tweet_link: tweetId }),
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new ApiError(response.status, `Sorsa request failed (${response.status})`);
+  return (await response.json()) as Record<string, unknown>;
+}
+
+function toQuoteItem(tweet: Record<string, unknown>) {
+  const user = tweet.user as Record<string, unknown> | undefined;
+  const entities = (Array.isArray(tweet.entities) ? tweet.entities : []).filter(
+    (entry): entry is Record<string, unknown> => entry !== null && typeof entry === "object",
+  );
+  return {
+    id: tweet.id, text: tweet.full_text, createdAt: tweet.created_at,
+    author: { name: user?.display_name, userName: user?.username, profilePicture: user?.profile_image_url },
+    quoted_tweet: tweet.quoted_status, inReplyToId: tweet.in_reply_to_tweet_id,
+    viewCount: tweet.view_count, likeCount: tweet.likes_count, retweetCount: tweet.retweet_count,
+    replyCount: tweet.reply_count, quoteCount: tweet.quote_count, bookmarkCount: tweet.bookmark_count,
+    entities: {
+      urls: entities.filter((e) => e.type === "url").map((e) => ({ expanded_url: e.link })),
+      media: entities.filter((e) => ["photo", "video", "animated_gif"].includes(String(e.type))).map((e) => ({
+        type: e.type, media_url_https: e.type === "photo" ? e.link || e.preview : e.preview,
+      })),
+    },
+  };
+}
+
+async function fetchTweetById(tweetId: string, apiKey: TwitterReader): Promise<Record<string, unknown>> {
   if (!tweetId) {
     throw new ApiError(400, "Missing tweet_id");
   }
   if (!apiKey) {
     throw new ApiError(400, "Missing Twitter API key");
+  }
+  if (typeof apiKey !== "string") {
+    const tweet = await readSorsa("tweet-info", tweetId, apiKey.sorsaKey);
+    if (tweet.id !== tweetId) throw new ApiError(404, "Tweet not found");
+    return toQuoteItem(tweet);
   }
   const data = await fetchJson(`https://api.twitterapi.io/twitter/tweets?tweet_ids=${encodeURIComponent(tweetId)}`, {
     headers: {
@@ -129,7 +169,7 @@ async function fetchTweetById(tweetId: string, apiKey: string) {
   return t;
 }
 
-export async function resolveQuoteChain(tweetId: string, apiKey: string) {
+export async function resolveQuoteChain(tweetId: string, apiKey: TwitterReader) {
   const root = await fetchTweetById(tweetId, apiKey);
   const chain: Array<Record<string, unknown>> = [{ ...root, _rel: "root" }];
   const visited = new Set([tweetId]);
@@ -165,11 +205,20 @@ export async function resolveQuoteChain(tweetId: string, apiKey: string) {
   return chain;
 }
 
-async function fetchArticleByTweetId(tweetId: string, apiKey: string) {
+async function fetchArticleByTweetId(tweetId: string, apiKey: TwitterReader) {
   if (!tweetId || !apiKey) {
     return null;
   }
   try {
+    if (typeof apiKey !== "string") {
+      const article = await readSorsa("article", tweetId, apiKey.sorsaKey);
+      const text = cleanText(article.full_text);
+      return normalizeArticlePayload({
+        preview_text: article.preview_text,
+        cover_media_img_url: article.cover_image_url,
+        contents: text ? [{ type: "unstyled", text }] : [],
+      });
+    }
     const response = await fetch(`https://api.twitterapi.io/twitter/article?tweet_id=${encodeURIComponent(tweetId)}`, {
       headers: {
         "X-API-Key": apiKey,
@@ -199,7 +248,7 @@ async function fetchArticleByTweetId(tweetId: string, apiKey: string) {
   }
 }
 
-export async function enrichChainWithArticles(chain: Array<Record<string, unknown>>, apiKey: string) {
+export async function enrichChainWithArticles(chain: Array<Record<string, unknown>>, apiKey: TwitterReader) {
   const candidates = chain
     .map((item) => ({ item, tweetId: detectArticleTweetId(item) }))
     .filter((entry): entry is { item: Record<string, unknown>; tweetId: string } => Boolean(entry.tweetId));
@@ -449,7 +498,7 @@ export async function buildDocumentFromQuoteRequest(request: QuoteFetchRequest, 
     throw new ApiError(400, "Missing or invalid tweetUrl/tweetId");
   }
 
-  const apiKey = request.apiKey || apiEnv.twitterApiKey;
+  const apiKey = request.apiKey || (apiEnv.sorsaApiKey ? { sorsaKey: apiEnv.sorsaApiKey } : apiEnv.twitterApiKey);
   const chain = await resolveQuoteChain(tweetId, apiKey);
   const articleFetches = await enrichChainWithArticles(chain, apiKey);
   const document = normalizeLegacyRenderItems(chain, request.source);

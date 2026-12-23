@@ -92,7 +92,7 @@ export class TrialSessionStore {
         nextDailyResetAt: 0,
         nextWeeklyResetAt: 0,
         hostedAiAvailable: Boolean(apiEnv.aiApiKey),
-        hostedTwitterAvailable: Boolean(apiEnv.twitterApiKey),
+        hostedTwitterAvailable: apiEnv.hostedTwitterAvailable,
       });
     }
     await this.getOrCreate(deviceId);
@@ -152,7 +152,7 @@ export class TrialSessionStore {
       nextDailyResetAt: firstDailyTs ? firstDailyTs + DAY_SECONDS : 0,
       nextWeeklyResetAt: firstWeeklyTs ? firstWeeklyTs + WEEK_SECONDS : 0,
       hostedAiAvailable: Boolean(apiEnv.aiApiKey),
-      hostedTwitterAvailable: Boolean(apiEnv.twitterApiKey),
+      hostedTwitterAvailable: apiEnv.hostedTwitterAvailable,
     });
   }
 
